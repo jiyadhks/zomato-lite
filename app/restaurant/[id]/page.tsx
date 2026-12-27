@@ -1,145 +1,47 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import StarIcon from "@/components/StarIcon";
-import type { RestaurantPageData, Review } from "@/lib/types";
+import { useEffect, useState } from "react";
 
-// Display formatting only: turns the stored timestamp into a readable date.
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
+type Review = { id: number; rating: number; comment: string; createdAt: string };
+type Restaurant = { name: string; cuisine: string; area: string; averageRating: number | null; totalReviews: number; latestReview: Review | null; reviews: Review[] };
 
-function RatingPill({ rating }: { rating: number }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-md bg-accent-soft px-2.5 py-1 text-sm font-semibold text-accent">
-      {rating}
-      <StarIcon filled className="h-3.5 w-3.5" />
-    </span>
-  );
-}
-
-function ReviewBody({ review }: { review: Review }) {
-  return (
-    <div>
-      <div className="flex items-center justify-between gap-3">
-        <RatingPill rating={review.rating} />
-        <span className="text-xs text-muted">{formatDate(review.createdAt)}</span>
-      </div>
-      <p className="mt-3 text-[15px] leading-relaxed">{review.comment}</p>
-    </div>
-  );
+function ReviewCard({ review, latest = false }: { review: Review; latest?: boolean }) {
+  return <article className={`rounded-2xl border p-5 ${latest ? "border-[#e5c8bb] bg-[#f2e9e2]" : "border-stone-200 bg-white"}`}>
+    {latest && <p className="mb-3 text-xs uppercase tracking-[0.18em] text-[#9a4a34]">Latest review</p>}
+    <div className="flex items-center justify-between gap-3"><span className="text-lg tracking-widest text-[#b44b32]">{"★".repeat(review.rating)}<span className="text-stone-300">{"★".repeat(5 - review.rating)}</span></span><time className="text-xs text-stone-500">{new Date(review.createdAt).toLocaleDateString()}</time></div>
+    <p className="mt-4 leading-7">{review.comment}</p>
+  </article>;
 }
 
 export default function RestaurantPage({ params }: { params: Promise<{ id: string }> }) {
-  const [id, setId] = useState<string | null>(null);
-  const [data, setData] = useState<RestaurantPageData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
+  const [id, setId] = useState("1");
+  const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => { void params.then(({ id: routeId }) => setId(routeId)); }, [params]);
   useEffect(() => {
-    params.then((p) => setId(p.id));
-  }, [params]);
-
-  useEffect(() => {
-    if (!id) return;
     let active = true;
-    fetch(`/api/restaurants/${id}`)
-      .then(async (response) => {
-        const body = await response.json();
-        if (!response.ok) throw new Error(body.error ?? "Could not load this page.");
-        if (active) setData(body);
-      })
-      .catch((err: Error) => {
-        if (active) setError(err.message);
-      });
-    return () => {
-      active = false;
-    };
+    fetch(`/api/restaurants/${id}`).then(async (response) => {
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not load this restaurant.");
+      return data as Restaurant;
+    }).then((data) => { if (active) setRestaurant(data); }).catch((reason: Error) => { if (active) setError(reason.message); });
+    return () => { active = false; };
   }, [id]);
-
-  if (error) {
-    return <main className="mx-auto max-w-[560px] px-6 py-16 text-muted">{error}</main>;
-  }
-
-  if (!data) {
-    return <main className="mx-auto max-w-[560px] px-6 py-16 text-muted">Loading…</main>;
-  }
-
-  return (
-    <main className="mx-auto max-w-[560px] pb-14">
-      <header className="border-t-4 border-accent bg-header px-6 pt-10 pb-16 text-white">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/60">
-          Zomato Lite
-        </p>
-        <h1 className="mt-3 text-[34px] font-semibold leading-tight tracking-tight">
-          {data.name}
-        </h1>
-        <p className="mt-2 text-sm text-white/70">
-          {data.cuisine} · {data.area}
-        </p>
-      </header>
-
-      <div className="-mt-8 px-4">
-        <section className="card flex items-center gap-4 p-5">
-          <div className="flex items-center gap-2 rounded-xl bg-accent px-4 py-3 text-white">
-            <span className="text-[32px] font-bold leading-none">{data.averageRating ?? "—"}</span>
-            <StarIcon filled tone="white" className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-[15px] font-semibold">Diner rating</p>
-            <p className="mt-0.5 text-sm text-muted">
-              {data.totalReviews} {data.totalReviews === 1 ? "review" : "reviews"}
-            </p>
-          </div>
-        </section>
-
-        <section className="mt-6">
-          <div className="mb-3 flex items-center gap-2">
-            <span className="h-4 w-1 rounded-full bg-accent" />
-            <h2 className="text-sm font-semibold uppercase tracking-wider">Latest review</h2>
-          </div>
-          {data.latestReview ? (
-            <div className="card border-l-4 border-l-accent p-5">
-              <ReviewBody review={data.latestReview} />
-            </div>
-          ) : (
-            <div className="card border-accent-soft bg-accent-soft p-5">
-              <p className="text-[15px] leading-relaxed">
-                No reviews yet. Be the first to write one.
-              </p>
-            </div>
-          )}
-        </section>
-
-        {data.reviews.length > 0 && (
-          <section className="mt-7">
-            <div className="mb-3 flex items-center gap-2">
-              <span className="h-4 w-1 rounded-full bg-line" />
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">
-                Earlier reviews
-              </h2>
-            </div>
-            <div className="card divide-y divide-line px-5">
-              {data.reviews.map((review) => (
-                <div key={review.id} className="py-5">
-                  <ReviewBody review={review} />
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        <Link
-          href={`/review/${id}`}
-          className="mt-8 flex w-full items-center justify-center rounded-xl bg-accent px-5 py-4 text-[15px] font-semibold text-white"
-        >
-          Write a review
-        </Link>
-      </div>
-    </main>
-  );
+  if (error) return <main className="mx-auto max-w-[560px] px-6 py-20"><p>{error}</p></main>;
+  if (!restaurant) return <main className="mx-auto max-w-[560px] px-6 py-20 text-sm text-stone-500">Loading restaurant…</main>;
+  return <main className="mx-auto min-h-screen max-w-[560px] px-6 py-12 sm:py-20">
+    <p className="text-xs uppercase tracking-[0.2em] text-stone-500">Restaurant notes · Ludhiana</p>
+    <h1 className="mt-5 text-3xl font-semibold tracking-tight">{restaurant.name}</h1>
+    <p className="mt-2 text-sm text-stone-500">{restaurant.cuisine} · {restaurant.area}</p>
+    <section className="mt-10 border-y border-stone-200 py-7" aria-label="Restaurant rating">
+      <div className="flex items-baseline gap-3"><p className="text-6xl font-semibold tracking-tight">{restaurant.averageRating === null ? "—" : restaurant.averageRating.toFixed(1)}</p><span className="text-sm text-stone-500">{restaurant.totalReviews} {restaurant.totalReviews === 1 ? "review" : "reviews"}</span></div>
+    </section>
+    <section className="mt-8 space-y-4" aria-label="Reviews">
+      {restaurant.latestReview && <ReviewCard review={restaurant.latestReview} latest />}
+      {restaurant.reviews.map((review) => <ReviewCard key={review.id} review={review} />)}
+      {restaurant.totalReviews === 0 && <div className="rounded-2xl border border-dashed border-stone-300 px-5 py-8 text-center"><p className="text-stone-700">No reviews yet. You can be the first to share one.</p></div>}
+    </section>
+    <Link href={`/review/${id}`} className="mt-8 inline-flex rounded-full bg-[#b44b32] px-5 py-3 text-sm font-medium text-white">Write a review</Link>
+  </main>;
 }
